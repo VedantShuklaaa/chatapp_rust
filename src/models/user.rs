@@ -1,0 +1,16 @@
+use serde::{Serialize, Deserialize};
+use sqlx::FromRow;
+
+#[derive(Serialize, Deserialize, FromRow, Clone, Debug)]
+pub struct AuthUser {
+	pub username: String,
+	pub password: String,
+}
+
+#[derive(Serialize, Deserialize, FromRow, Clone, Debug)]
+pub struct User {
+	pub id: i64,
+	pub username: String,
+	pub password: String,
+	pub created_at: i64,
+}

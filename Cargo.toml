@@ -1,0 +1,18 @@
+[package]
+name = "chatapp"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.102"
+axum = "0.8.9"
+bcrypt = "0.19.1"
+chrono = "0.4.44"
+dotenvy = "0.15.7"
+futures-util = "0.3.32"
+jsonwebtoken = "10.4.0"
+serde = { version = "1.0.228", features = ["derive"] }
+sqlx = { version = "0.9.0", features = ["postgres", "macros", "runtime-tokio", "tls-rustls"] }
+tokio = { version = "1.52.3", features = ["full"] }
+tokio-tungstenite = "0.29.0"
+tracing = "0.1.44"
