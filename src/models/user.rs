@@ -9,7 +9,7 @@ pub struct AuthUser {
 
 #[derive(Serialize, Deserialize, FromRow, Clone, Debug)]
 pub struct User {
-	pub id: i64,
+	pub id: uuid::Uuid,
 	pub username: String,
 	pub password: String,
 	pub created_at: i64,

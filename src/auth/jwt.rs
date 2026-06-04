@@ -12,7 +12,7 @@ pub struct Claims {
 
 pub async fn sign_token(
     username: String,
-    user_id: i64,
+    user_id: uuid::Uuid,
 ) -> Result<String, jsonwebtoken::errors::Error> {
     let jwt_secret = env::var("JWT_SECRET").expect("JWT_SECRET must be set");
 

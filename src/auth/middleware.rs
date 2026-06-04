@@ -4,7 +4,11 @@ use axum::{
     middleware::Next,
     response::{IntoResponse, Response},
 };
+use futures_util::StreamExt;
+use futures_util::future::ok;
 use std::fmt;
+use tokio::net::TcpStream;
+use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 
 use crate::auth::jwt::verify_token;
 
@@ -48,4 +52,29 @@ pub async fn auth_middleware(mut req: Request, next: Next) -> Result<Response, A
     req.extensions_mut().insert(claims);
 
     Ok(next.run(req).await)
+}
+
+pub async fn authenticate_user(
+    ws_receiver: &mut futures_util::stream::SplitStream<WebSocketStream<TcpStream>>,
+) -> Result<String, String> {
+    let msg = ws_receiver
+        .next()
+        .await
+        .ok_or("No auth message received")?
+        .map_err(|e| {
+            tracing::error!(error = %e, "failed to read auth message");
+        });
+
+    let token = match msg {
+        Ok(Message::Text(text)) => text,
+        _ => {
+            return Err("Expected text token".to_string());
+        }
+    };
+
+    let claims = verify_token(&token).await.map_err(|e| {
+        tracing::error!(error = %e, "invalid token");
+        format!("invalid token: {e}")
+    })?;
+    Ok(claims.sub)
 }

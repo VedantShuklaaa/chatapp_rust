@@ -1,10 +1,10 @@
 use crate::{
-    auth::jwt::{Claims, sign_token},
+    auth::jwt::sign_token,
     models::user::{AuthUser, User},
     state::app_state::AppState,
 };
 use anyhow::Result;
-use axum::{Extension, Json, extract::State, http::StatusCode};
+use axum::{Json, extract::State, http::StatusCode};
 use bcrypt::{DEFAULT_COST, hash, verify};
 
 pub async fn signup(
