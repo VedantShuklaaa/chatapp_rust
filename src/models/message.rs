@@ -1,13 +1,14 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Deserialize)]
-pub struct ClientMessage {
-	pub to: String, 
-	pub message: String,
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum ClientMessage {
+    Auth { token: String },
+    Message { to: String, message: String },
 }
 
 #[derive(Debug, Serialize)]
 pub struct ServerMessage {
-	pub from: String,
-	pub message: String,
+    pub from: String,
+    pub message: String,
 }

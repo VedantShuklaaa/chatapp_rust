@@ -1,4 +1,4 @@
-use std::{collections::HashMap, fmt::format, sync::Arc};
+use std::{collections::HashMap, sync::Arc};
 
 use tokio::sync::Mutex;
 use tokio_tungstenite::tungstenite::Message;

@@ -69,7 +69,7 @@ pub async fn login(
         return Err(StatusCode::UNAUTHORIZED);
     };
 
-    let token = sign_token(user.username, user.id).await.map_err(|e| {
+    let token = sign_token(user.username, user.id).map_err(|e| {
         tracing::error!(error = %e, "error signing token");
         StatusCode::INTERNAL_SERVER_ERROR
     })?;

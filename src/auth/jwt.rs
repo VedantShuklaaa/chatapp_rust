@@ -10,7 +10,7 @@ pub struct Claims {
     pub exp: usize,
 }
 
-pub async fn sign_token(
+pub fn sign_token(
     username: String,
     user_id: uuid::Uuid,
 ) -> Result<String, jsonwebtoken::errors::Error> {
@@ -31,7 +31,7 @@ pub async fn sign_token(
     )
 }
 
-pub async fn verify_token(token: &str) -> Result<Claims, jsonwebtoken::errors::Error> {
+pub fn verify_token(token: &str) -> Result<Claims, jsonwebtoken::errors::Error> {
     let jwt_secret = env::var("JWT_SECRET").expect("JWT_SECRET must be set");
 
     let token_data = decode::<Claims>(

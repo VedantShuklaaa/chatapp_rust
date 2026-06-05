@@ -10,7 +10,7 @@ use std::fmt;
 use tokio::net::TcpStream;
 use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 
-use crate::auth::jwt::verify_token;
+use crate::{auth::jwt::verify_token, models::message::ClientMessage};
 
 #[derive(Debug)]
 pub struct AuthError(StatusCode);
@@ -43,7 +43,7 @@ pub async fn auth_middleware(mut req: Request, next: Next) -> Result<Response, A
         .ok_or(AuthError(StatusCode::UNAUTHORIZED))?;
 
     // 3. Verify token
-    let claims = verify_token(token).await.map_err(|e| {
+    let claims = verify_token(token).map_err(|e| {
         tracing::error!(error = %e, "invalid token");
         AuthError(StatusCode::UNAUTHORIZED)
     })?;
@@ -57,24 +57,27 @@ pub async fn auth_middleware(mut req: Request, next: Next) -> Result<Response, A
 pub async fn authenticate_user(
     ws_receiver: &mut futures_util::stream::SplitStream<WebSocketStream<TcpStream>>,
 ) -> Result<String, String> {
-    let msg = ws_receiver
-        .next()
+    let msg = tokio::time::timeout(std::time::Duration::from_secs(5), ws_receiver.next())
         .await
-        .ok_or("No auth message received")?
-        .map_err(|e| {
-            tracing::error!(error = %e, "failed to read auth message");
-        });
+        .map_err(|_| "auth timeout".to_string())? // timeout
+        .ok_or("connection closed".to_string())? // stream ended
+        .map_err(|e| format!("ws error: {e}"))?; // tungstenite error
 
-    let token = match msg {
-        Ok(Message::Text(text)) => text,
-        _ => {
-            return Err("Expected text token".to_string());
-        }
+    let text = match msg {
+        Message::Text(t) => t,
+        _ => return Err("expected text message".to_string()),
     };
 
-    let claims = verify_token(&token).await.map_err(|e| {
-        tracing::error!(error = %e, "invalid token");
-        format!("invalid token: {e}")
-    })?;
+    // parse the envelope
+    let parsed: ClientMessage =
+        serde_json::from_str(&text).map_err(|_| "invalid json".to_string())?;
+
+    let token = match parsed {
+        ClientMessage::Auth { token } => token,
+        _ => return Err("first message must be auth".to_string()),
+    };
+
+    let claims = verify_token(&token).map_err(|e| format!("invalid token: {e}"))?;
+
     Ok(claims.sub)
 }
