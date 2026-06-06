@@ -5,7 +5,7 @@ use crate::{
     ws::types::ConnectionManager,
 };
 
-pub async fn handle_private_message(msg: Message, from: &str, manager: &ConnectionManager) {
+pub async fn handle_message(msg: Message, from: &str, manager: &ConnectionManager) {
     let text = match msg {
         Message::Text(text) => text,
         _ => return,
@@ -15,25 +15,80 @@ pub async fn handle_private_message(msg: Message, from: &str, manager: &Connecti
         Ok(m) => m,
         Err(e) => {
             tracing::warn!(error = %e, "bad message from {}", from);
+            let _ = manager
+                .send_to_user(
+                    from,
+                    ServerMessage::Error {
+                        message: "invalid message format".to_string(),
+                    }
+                    .to_ws_message(),
+                )
+                .await;
             return;
         }
     };
 
     match parsed {
-        ClientMessage::Message { to, message } => {
-            let server_msg = ServerMessage {
+        ClientMessage::Auth { .. } => {
+            tracing::warn!("unexpected auth message from {}", from);
+        }
+
+        ClientMessage::Message { to, body } => {
+            let msg = ServerMessage::Direct {
                 from: from.to_string(),
-                message,
-            };
-            let payload = serde_json::to_string(&server_msg).unwrap();
-            match manager.send_to_user(&to, Message::Text(payload.into())).await {
-                Ok(_) => {}
-                Err(e) => tracing::warn!("{}", e),
+                body,
+            }
+            .to_ws_message();
+
+            if let Err(e) = manager.send_to_user(&to, msg).await {
+                tracing::warn!("{}", e);
             }
         }
-        ClientMessage::Auth { .. } => {
-            // ignore auth messages after initial handshake
-            tracing::warn!("unexpected auth message from {}", from);
+
+        ClientMessage::Join { room_id } => {
+            manager.Join_room(&room_id, from).await;
+
+            let event = ServerMessage::Joined {
+                room_id: room_id.clone(),
+                user_id: from.to_string(),
+            }
+            .to_ws_message();
+            manager.broadcast_to_room(&room_id, from, event).await;
+        }
+
+        ClientMessage::Leave { room_id } => {
+            manager.leave_room(&room_id, from).await;
+
+            let event = ServerMessage::Left {
+                room_id: room_id.clone(),
+                user_id: from.to_string(),
+            }
+            .to_ws_message();
+            manager.broadcast_to_room(&room_id, from, event).await;
+        }
+
+        ClientMessage::Room { room_id, body } => {
+            if !manager.is_in_room(&room_id, from).await {
+                let _ = manager
+                    .send_to_user(
+                        from,
+                        ServerMessage::Error {
+                            message: format!("you are not in room {}", room_id),
+                        }
+                        .to_ws_message(),
+                    )
+                    .await;
+                return;
+            }
+
+            let msg = ServerMessage::Room {
+                room_id: room_id.clone(),
+                from: from.to_string(),
+                body,
+            }
+            .to_ws_message();
+
+            manager.broadcast_to_room(&room_id, from, msg).await;
         }
     }
 }

@@ -4,10 +4,10 @@ use tokio_tungstenite::{accept_async, tungstenite::Message};
 
 use crate::{
     auth::middleware::authenticate_user,
-    ws::{message_handler::handle_private_message, types::ConnectionManager},
+    ws::{message_handler::handle_message, types::ConnectionManager},
 };
 
-pub async fn handle_socket(stream: TcpStream, manager: ConnectionManager) {
+pub async fn handle_socket(secret: &str, stream: TcpStream, manager: ConnectionManager) {
     let ws_stream = match accept_async(stream).await {
         Ok(ws) => ws,
         Err(e) => {
@@ -18,7 +18,7 @@ pub async fn handle_socket(stream: TcpStream, manager: ConnectionManager) {
 
     let (mut sender, mut receiver) = ws_stream.split();
 
-    let user_id = match authenticate_user(&mut receiver).await {
+    let user_id = match authenticate_user(&mut receiver, secret).await {
         Ok(id) => id,
         Err(e) => {
             tracing::error!(error = %e, "auth failed: {}", e);
@@ -47,7 +47,7 @@ pub async fn handle_socket(stream: TcpStream, manager: ConnectionManager) {
         while let Some(Ok(msg)) = receiver.next().await {
             match msg {
                 Message::Text(_) => {
-                    handle_private_message(msg, &user_id_clone, &manager_clone).await;
+                    handle_message(msg, &user_id_clone, &manager_clone).await;
                 }
 
                 Message::Close(_) => {

@@ -1,5 +1,3 @@
-use std::env;
-
 use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode};
 use serde::{Deserialize, Serialize};
 
@@ -11,11 +9,10 @@ pub struct Claims {
 }
 
 pub fn sign_token(
+    secret: &str,
     username: String,
     user_id: uuid::Uuid,
 ) -> Result<String, jsonwebtoken::errors::Error> {
-    let jwt_secret = env::var("JWT_SECRET").expect("JWT_SECRET must be set");
-
     let expiry = (chrono::Utc::now() + chrono::Duration::hours(24)).timestamp() as usize;
 
     let claims = Claims {
@@ -27,18 +24,16 @@ pub fn sign_token(
     encode(
         &Header::default(),
         &claims,
-        &EncodingKey::from_secret(jwt_secret.as_bytes()),
+        &EncodingKey::from_secret(secret.as_bytes()),
     )
 }
 
-pub fn verify_token(token: &str) -> Result<Claims, jsonwebtoken::errors::Error> {
-    let jwt_secret = env::var("JWT_SECRET").expect("JWT_SECRET must be set");
-
+pub fn verify_token(secret: &str, token: &str) -> Result<Claims, jsonwebtoken::errors::Error> {
     let token_data = decode::<Claims>(
         token,
-        &DecodingKey::from_secret(jwt_secret.as_bytes()),
+        &DecodingKey::from_secret(secret.as_bytes()),
         &Validation::default(),
-    );
+    )?;
 
-    Ok(token_data?.claims)
+    Ok(token_data.claims)
 }

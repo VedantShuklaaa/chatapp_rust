@@ -1,16 +1,15 @@
 use axum::{
-    extract::Request,
+    extract::{Request, State},
     http::{StatusCode, header},
     middleware::Next,
     response::{IntoResponse, Response},
 };
 use futures_util::StreamExt;
-use futures_util::future::ok;
 use std::fmt;
 use tokio::net::TcpStream;
 use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 
-use crate::{auth::jwt::verify_token, models::message::ClientMessage};
+use crate::{auth::jwt::verify_token, models::message::ClientMessage, state::app_state::AppState};
 
 #[derive(Debug)]
 pub struct AuthError(StatusCode);
@@ -29,7 +28,11 @@ impl fmt::Display for AuthError {
 
 impl std::error::Error for AuthError {}
 
-pub async fn auth_middleware(mut req: Request, next: Next) -> Result<Response, AuthError> {
+pub async fn auth_middleware(
+    State(state): State<AppState>,
+    mut req: Request,
+    next: Next,
+) -> Result<Response, AuthError> {
     // 1. Get Authorization header
     let auth_header = req
         .headers()
@@ -43,7 +46,7 @@ pub async fn auth_middleware(mut req: Request, next: Next) -> Result<Response, A
         .ok_or(AuthError(StatusCode::UNAUTHORIZED))?;
 
     // 3. Verify token
-    let claims = verify_token(token).map_err(|e| {
+    let claims = verify_token(&state.jwt_secret, token).map_err(|e| {
         tracing::error!(error = %e, "invalid token");
         AuthError(StatusCode::UNAUTHORIZED)
     })?;
@@ -56,6 +59,7 @@ pub async fn auth_middleware(mut req: Request, next: Next) -> Result<Response, A
 
 pub async fn authenticate_user(
     ws_receiver: &mut futures_util::stream::SplitStream<WebSocketStream<TcpStream>>,
+    secret: &str,
 ) -> Result<String, String> {
     let msg = tokio::time::timeout(std::time::Duration::from_secs(5), ws_receiver.next())
         .await
@@ -77,7 +81,8 @@ pub async fn authenticate_user(
         _ => return Err("first message must be auth".to_string()),
     };
 
-    let claims = verify_token(&token).map_err(|e| format!("invalid token: {e}"))?;
+    let claims = verify_token(&token, secret)
+        .map_err(|e| format!("invalid token: {e}"))?;
 
     Ok(claims.sub)
 }
